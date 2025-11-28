@@ -1,10 +1,10 @@
 dependencies:
   ../tqtc-qtdeclarative:
-    ref: dca4fe35e451eb27d0074c4c54202c3f48b7ac80
+    ref: 422affe3cb6887381a04871d61b591c428bdb832
     required: true
   ../tqtc-qtremoteobjects:
-    ref: c0a02a9d7e3dd392e2781dc62702255afd133528
+    ref: 632bfcae740cdd9c1bac212f9604fcd07a10ebcc
     required: true
   ../tqtc-qttools:
-    ref: d771c5e0aeedf9875eaeacec0917f5e663cb605b
+    ref: e33c56257111fdb69429f15c4c63252189bc7cd6
     required: false
