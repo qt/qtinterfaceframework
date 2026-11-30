@@ -111,6 +111,16 @@ public:
         emit dataFetched(QUuid(), items, start, moreAvailable);
     }
 
+    void emitDataChanged(const QVariantList &items, int start, int count)
+    {
+        emit dataChanged(QUuid(), items, start, count);
+    }
+
+    void emitCountChanged(int count)
+    {
+        emit countChanged(QUuid(), count);
+    }
+
     void remove(int index)
     {
         m_list.removeAt(index);
@@ -203,6 +213,8 @@ private Q_SLOTS:
     void testReload();
     void testDataChangedMode_jump();
     void testEditing();
+    void testDataChanged_ranges();
+    void testCountChanged();
     void testMissingCapabilities();
 
 private:
@@ -591,6 +603,100 @@ void tst_QIfPagingModel::testEditing()
     QCOMPARE(removedSpy.at(0).at(2).toInt(), newIndex);
 
     QCOMPARE(model.at<QIfStandardItem>(newIndex).id(), QLatin1String("simple 10"));
+}
+
+void tst_QIfPagingModel::testDataChanged_ranges()
+{
+    PagingTestServiceObject *service = new PagingTestServiceObject();
+    manager->registerService(service, service->interfaces());
+    service->testBackend()->initializeSimpleData();
+    PagingTestBackend *backend = service->testBackend();
+
+    QIfPagingModel model;
+    model.setServiceObject(service);
+    const int rows = model.rowCount();
+    QCOMPARE(rows, model.chunkSize());
+
+    auto id = [&model](int row) { return model.at<QIfStandardItem>(row).id(); };
+    auto items = [](int count) {
+        QVariantList list;
+        for (int i = 0; i < count; i++) {
+            QIfStandardItem item;
+            item.setId(QLatin1String("new ") + QString::number(i));
+            list.append(QVariant::fromValue(item));
+        }
+        return list;
+    };
+
+    // Replace one row by two: one update and one insert
+    QSignalSpy insertSpy(&model, &QAbstractItemModel::rowsInserted);
+    backend->emitDataChanged(items(2), 0, 1);
+    QCOMPARE(model.rowCount(), rows + 1);
+    QCOMPARE(insertSpy.count(), 1);
+    QCOMPARE(insertSpy.at(0).at(1).toInt(), 1);
+    QCOMPARE(insertSpy.at(0).at(2).toInt(), 1);
+    QCOMPARE(id(0), QLatin1String("new 0"));
+    QCOMPARE(id(1), QLatin1String("new 1"));
+    QCOMPARE(id(2), QLatin1String("simple 1"));
+
+    // Replace three rows by one: one update and two removes
+    QSignalSpy removeSpy(&model, &QAbstractItemModel::rowsRemoved);
+    backend->emitDataChanged(items(1), 0, 3);
+    QCOMPARE(model.rowCount(), rows - 1);
+    QCOMPARE(removeSpy.count(), 1);
+    QCOMPARE(removeSpy.at(0).at(1).toInt(), 1);
+    QCOMPARE(removeSpy.at(0).at(2).toInt(), 2);
+    QCOMPARE(id(0), QLatin1String("new 0"));
+    QCOMPARE(id(1), QLatin1String("simple 2"));
+
+    // Remove several rows at once
+    backend->emitDataChanged(QVariantList(), 1, 4);
+    QCOMPARE(model.rowCount(), rows - 5);
+    QCOMPARE(id(0), QLatin1String("new 0"));
+    QCOMPARE(id(1), QLatin1String("simple 6"));
+
+    // Remove all rows
+    backend->emitDataChanged(QVariantList(), 0, model.rowCount());
+    QCOMPARE(model.rowCount(), 0);
+}
+
+void tst_QIfPagingModel::testCountChanged()
+{
+    PagingTestServiceObject *service = new PagingTestServiceObject();
+    manager->registerService(service, service->interfaces());
+    service->testBackend()->setCapabilities(QtInterfaceFrameworkModule::SupportsGetSize);
+    service->testBackend()->initializeSimpleData();
+    PagingTestBackend *backend = service->testBackend();
+
+    QIfPagingModel model;
+    model.setServiceObject(service);
+    QCOMPARE(model.rowCount(), model.chunkSize());
+    model.setLoadingType(QIfPagingModel::DataChanged);
+    QCOMPARE(model.rowCount(), 100);
+
+    // The count is the new size of the model and not added to the current one
+    QSignalSpy insertSpy(&model, &QAbstractItemModel::rowsInserted);
+    backend->emitCountChanged(110);
+    QCOMPARE(model.rowCount(), 110);
+    QCOMPARE(insertSpy.count(), 1);
+    QCOMPARE(insertSpy.at(0).at(1).toInt(), 100);
+    QCOMPARE(insertSpy.at(0).at(2).toInt(), 109);
+
+    // Rows can only be removed using dataChanged(), as countChanged() doesn't tell which ones
+    QSignalSpy removeSpy(&model, &QAbstractItemModel::rowsRemoved);
+    QTest::ignoreMessage(QtWarningMsg, "countChanged() reported fewer rows than the model has. Rows must be removed using dataChanged().");
+    backend->emitCountChanged(10);
+    QCOMPARE(model.rowCount(), 110);
+    QCOMPARE(removeSpy.count(), 0);
+
+    QTest::ignoreMessage(QtWarningMsg, "The count provided by countChanged() is negative.");
+    backend->emitCountChanged(-100);
+    QCOMPARE(model.rowCount(), 110);
+
+    // Data for a row which doesn't exist is rejected
+    QTest::ignoreMessage(QtWarningMsg, "countChanged signal needs to be emitted before the dataFetched signal");
+    backend->emitDataFetched({ QVariant::fromValue(QIfStandardItem()) }, 110, false);
+    QCOMPARE(model.rowCount(), 110);
 }
 
 void tst_QIfPagingModel::testMissingCapabilities()
