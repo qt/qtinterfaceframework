@@ -11,6 +11,8 @@
 #include <QMetaEnum>
 #include <QtDebug>
 
+#include <memory>
+
 using namespace Qt::StringLiterals;
 
 QT_BEGIN_NAMESPACE
@@ -386,8 +388,10 @@ QDataStream &operator>>(QDataStream &in, QIfConjunctionTerm::Conjunction &var)
     int val;
     in >> val;
     QMetaEnum metaEnum = QMetaEnum::fromType<QIfConjunctionTerm::Conjunction>();
-    if (metaEnum.valueToKey(val) == nullptr)
+    if (metaEnum.valueToKey(val) == nullptr) {
         qWarning() << "Received an invalid enum value for type QIfConjunctionTerm::Conjunction, value =" << val;
+        in.setStatus(QDataStream::ReadCorruptData);
+    }
     var = QIfConjunctionTerm::Conjunction(val);
     return in;
 }
@@ -403,8 +407,10 @@ QDataStream &operator>>(QDataStream &in, QIfFilterTerm::Operator &var)
     int val;
     in >> val;
     QMetaEnum metaEnum = QMetaEnum::fromType<QIfFilterTerm::Operator>();
-    if (metaEnum.valueToKey(val) == nullptr)
+    if (metaEnum.valueToKey(val) == nullptr) {
         qWarning() << "Received an invalid enum value for type QIfFilterTerm::Operator, value =" << val;
+        in.setStatus(QDataStream::ReadCorruptData);
+    }
     var = QIfFilterTerm::Operator(val);
     return in;
 }
@@ -435,37 +441,54 @@ QDataStream &operator<<(QDataStream &out, QIfAbstractQueryTerm *var)
     return out;
 }
 
+// The stream content is not trusted. If it is truncated, malformed or nested too deeply, var is set
+// to nullptr and the stream status to an error.
 QDataStream &operator>>(QDataStream &in, QIfAbstractQueryTerm **var)
 {
-    QString type;
-    QIfAbstractQueryTerm *aTerm=nullptr;
-    in >> type;
-    if (type == u"filter"_s) {
-        auto term = new QIfFilterTerm();
-        aTerm = term;
-        in >> term->d_ptr->m_operator;
-        in >> term->d_ptr->m_value;
-        in >> term->d_ptr->m_property;
-        in >> term->d_ptr->m_negated;
-    } else if (type == u"scope"_s) {
-        auto term = new QIfScopeTerm();
-        aTerm = term;
-        in >> term->d_ptr->m_negated;
-        in >> &term->d_ptr->m_term;
-    } else {
-        Q_ASSERT(type == u"conjunction"_s);
-        auto term = new QIfConjunctionTerm();
-        aTerm = term;
-        qsizetype count = 0;
-        in >> term->d_ptr->m_conjunction;
-        in >> count;
-        for (int i = 0; i < count; ++i) {
-            QIfAbstractQueryTerm *subTerm=nullptr;
-            in >> &subTerm;
-            term->d_ptr->m_terms.append(subTerm);
+    // Reading, toString() and the destructors recurse once per level.
+    static const int maxDepth = 100;
+
+    auto read = [](auto &&self, QDataStream &in, int depth) -> QIfAbstractQueryTerm * {
+        std::unique_ptr<QIfAbstractQueryTerm> result;
+        QString type;
+        in >> type;
+        if (depth > maxDepth) {
+            in.setStatus(QDataStream::ReadCorruptData);
+        } else if (type == u"filter"_s) {
+            auto term = new QIfFilterTerm();
+            result.reset(term);
+            in >> term->d_ptr->m_operator;
+            in >> term->d_ptr->m_value;
+            in >> term->d_ptr->m_property;
+            in >> term->d_ptr->m_negated;
+        } else if (type == u"scope"_s) {
+            auto term = new QIfScopeTerm();
+            result.reset(term);
+            in >> term->d_ptr->m_negated;
+            term->d_ptr->m_term = self(self, in, depth + 1);
+        } else if (type == u"conjunction"_s) {
+            auto term = new QIfConjunctionTerm();
+            result.reset(term);
+            qsizetype count = 0;
+            in >> term->d_ptr->m_conjunction;
+            in >> count;
+            if (count < 0)
+                in.setStatus(QDataStream::ReadCorruptData);
+            // The count is not trusted, stop at the first term which can't be read.
+            for (qsizetype i = 0; i < count && in.status() == QDataStream::Ok; ++i) {
+                if (QIfAbstractQueryTerm *subTerm = self(self, in, depth + 1))
+                    term->d_ptr->m_terms.append(subTerm);
+            }
+        } else {
+            in.setStatus(QDataStream::ReadCorruptData);
         }
-    }
-    *var = aTerm;
+
+        if (in.status() != QDataStream::Ok)
+            return nullptr;
+        return result.release();
+    };
+
+    *var = read(read, in, 0);
     return in;
 }
 
