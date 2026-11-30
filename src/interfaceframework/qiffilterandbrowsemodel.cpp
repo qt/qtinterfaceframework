@@ -113,8 +113,15 @@ void QIfFilterAndBrowseModelPrivate::onCanGoForwardChanged(QUuid identifier, con
     if (m_identifier != identifier)
         return;
 
+    // start comes from the backend and may be out of range. Validate the range before using it.
+    const qsizetype newSize = qMax(m_itemList.count(), indexes.count());
+    if (start < 0 || qint64(start) + indexes.count() > newSize) {
+        qWarning("The range provided by canGoForwardChanged() is out of range.");
+        return;
+    }
+
     //Always keep the list size in sync;
-    m_canGoForward.resize(qMax(m_itemList.count(), indexes.count()));
+    m_canGoForward.resize(newSize);
 
     //Update the list
     for (int i = 0; i < indexes.count(); i++)

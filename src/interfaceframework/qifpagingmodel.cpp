@@ -120,10 +120,21 @@ void QIfPagingModelPrivate::onCountChanged(QUuid identifier, int new_length)
     if (m_loadingType != QIfPagingModel::DataChanged || (!identifier.isNull() && identifier != m_identifier) || m_itemList.count() == new_length)
         return;
 
+    if (new_length < 0) {
+        qWarning("The count provided by countChanged() is negative.");
+        return;
+    }
+
+    const int oldLength = int(m_itemList.count());
+    // We can't know which rows were removed
+    if (new_length < oldLength) {
+        qWarning("countChanged() reported fewer rows than the model has. Rows must be removed using dataChanged().");
+        return;
+    }
+
     Q_Q(QIfPagingModel);
-    q->beginInsertRows(QModelIndex(), int(m_itemList.count()), int(m_itemList.count() + new_length -1));
-    for (int i = 0; i < new_length; i++)
-        m_itemList.append(QVariant());
+    q->beginInsertRows(QModelIndex(), oldLength, new_length - 1);
+    m_itemList.resize(new_length);
     q->endInsertRows();
 
     m_availableChunks.resize(new_length / m_chunkSize + 1);
@@ -153,9 +164,8 @@ void QIfPagingModelPrivate::onDataChanged(QUuid identifier, const QList<QVariant
     int delta = int(data.count()) - count;
     //find data overlap for updates
     int updateCount = qMin(int(data.count()), count);
-    int updateCountEnd = updateCount > 0 ? updateCount + 1 : 0;
     //range which is either added or removed
-    int insertRemoveStart = start + updateCountEnd;
+    int insertRemoveStart = start + updateCount;
     int insertRemoveCount = qMax(int(data.count()), count) - updateCount;
 
     if (updateCount > 0) {
@@ -166,12 +176,11 @@ void QIfPagingModelPrivate::onDataChanged(QUuid identifier, const QList<QVariant
 
     if (delta < 0) { //Remove
         q->beginRemoveRows(QModelIndex(), insertRemoveStart, insertRemoveStart + insertRemoveCount -1);
-        for (int i = insertRemoveStart; i < insertRemoveStart + insertRemoveCount; i++)
-            m_itemList.removeAt(i);
+        m_itemList.remove(insertRemoveStart, insertRemoveCount);
         q->endRemoveRows();
     } else if (delta > 0) { //Insert
         q->beginInsertRows(QModelIndex(), insertRemoveStart, insertRemoveStart + insertRemoveCount -1);
-        for (int i = insertRemoveStart, j = updateCountEnd; i < insertRemoveStart + insertRemoveCount; i++, j++)
+        for (int i = insertRemoveStart, j = updateCount; i < insertRemoveStart + insertRemoveCount; i++, j++)
             m_itemList.insert(i, data.at(j));
         q->endInsertRows();
     }
