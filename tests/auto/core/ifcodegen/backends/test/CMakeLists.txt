@@ -32,12 +32,13 @@ if (QT_FEATURE_remoteobjects)
         tst_qtro_backend.cpp
         rotestbase.cpp rotestbase.h
     )
+    target_link_libraries(tst_qtro_backend PRIVATE Qt::RemoteObjects)
 
     internal_add_backend_test(tst_qtro_backend_static
         tst_qtro_backend_static.cpp
         rotestbase.cpp rotestbase.h
     )
-    target_link_libraries(tst_qtro_backend_static PRIVATE echo_backend_qtro_static)
+    target_link_libraries(tst_qtro_backend_static PRIVATE echo_backend_qtro_static Qt::RemoteObjects)
 endif()
 
 if (QT_FEATURE_mqtt AND QT_FEATURE_process)

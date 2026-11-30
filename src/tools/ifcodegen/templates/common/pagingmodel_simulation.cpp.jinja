@@ -53,8 +53,14 @@ void {{class}}::fetchData(const QUuid &identifier, int start, int count)
 {
     QIF_SIMULATION_TRY_CALL({{class}}, "fetchData", void, identifier, start, count);
 
+    // The range can come from another process and is not trusted.
+    if (start < 0 || count < 0) {
+        qWarning("Ignoring fetchData() call with an invalid range: start=%d count=%d", start, count);
+        return;
+    }
+
     QVariantList list;
-    int max = qMin(start + count, m_list.count());
+    const int max = int(qMin(qint64(start) + count, qint64(m_list.count())));
     for(int i=start; i < max; i++)
         list.append(QVariant::fromValue(m_list.at(i)));
 

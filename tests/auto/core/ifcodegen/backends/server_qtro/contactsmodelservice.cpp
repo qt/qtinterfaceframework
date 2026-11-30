@@ -22,8 +22,12 @@ void ContactsModelService::unregisterInstance(const QUuid &identifier)
 
 void ContactsModelService::fetchData(const QUuid &identifier, int start, int count)
 {
+    // The range comes from the remote peer and is not trusted.
+    if (start < 0 || count < 0)
+        return;
+
     QVariantList list;
-    int max = qMin(start + count, m_list.count());
+    const int max = int(qMin(qint64(start) + count, qint64(m_list.count())));
     for (int i=start; i < max; i++)
         list.append(QVariant::fromValue(m_list.at(i)));
 

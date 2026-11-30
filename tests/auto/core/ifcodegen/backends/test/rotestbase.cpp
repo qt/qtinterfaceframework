@@ -7,6 +7,10 @@
 
 #include <QIfConfiguration>
 #include <QIfServiceManager>
+#include <QRemoteObjectDynamicReplica>
+#include <QRemoteObjectNode>
+
+using namespace Qt::StringLiterals;
 
 void RoTestBase::testRemoteObjectsConfig()
 {
@@ -56,4 +60,47 @@ void RoTestBase::testRemoteObjectsConfig()
 
     WAIT_AND_COMPARE(zonedInitSpy, 1);
     QVERIFY(zonedClient.isInitialized());
+}
+
+// A hand-written client can call fetchData() with any range. Make sure the server survives it.
+void RoTestBase::testModelInvalidFetch()
+{
+    startServer({"--serverUrl", "local:myTestUrl"});
+
+    QRemoteObjectNode node;
+    QVERIFY(node.connectToNode(QUrl(u"local:myTestUrl"_s)));
+    QScopedPointer<QRemoteObjectDynamicReplica> replica(
+                node.acquireDynamic(u"org.example.echomodule.Echo.contactList"_s));
+    QVERIFY(replica->waitForSource());
+
+    QSignalSpy dataChangedSpy(replica.data(), SIGNAL(dataChanged(QUuid,QList<QVariant>,int,int)));
+    QVERIFY(dataChangedSpy.isValid());
+    QSignalSpy dataFetchedSpy(replica.data(), SIGNAL(dataFetched(QUuid,QList<QVariant>,int,bool)));
+    QVERIFY(dataFetchedSpy.isValid());
+
+    const QUuid identifier = QUuid::createUuid();
+    auto fetchData = [&replica, identifier](int start, int count) {
+        QVERIFY(QMetaObject::invokeMethod(replica.data(), "fetchData", Q_ARG(QUuid, identifier),
+                                          Q_ARG(int, start), Q_ARG(int, count)));
+    };
+    QVERIFY(QMetaObject::invokeMethod(replica.data(), "registerInstance", Q_ARG(QUuid, identifier)));
+
+    // Make sure the model has one row
+    sendCmd("insert");
+    WAIT_AND_COMPARE(dataChangedSpy, 1);
+
+    fetchData(-1000, 1001);
+    fetchData(-1, 2);
+    fetchData(0, -1);
+
+    // A range behind the end is valid, but empty
+    fetchData(std::numeric_limits<int>::max(), std::numeric_limits<int>::max());
+    fetchData(0, 10);
+    QTRY_COMPARE(dataFetchedSpy.count(), 2);
+    QCOMPARE(dataFetchedSpy.at(0).at(1).toList().count(), 0);
+    QCOMPARE(dataFetchedSpy.at(1).at(2).toInt(), 0);
+    QCOMPARE(dataFetchedSpy.at(1).at(1).toList().count(), 1);
+#if QT_CONFIG(process)
+    QCOMPARE(m_serverProcess->state(), QProcess::Running);
+#endif
 }
