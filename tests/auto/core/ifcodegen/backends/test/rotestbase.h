@@ -12,6 +12,7 @@ class RoTestBase : public BackendsTestBase
 
 private slots:
     void testRemoteObjectsConfig();
+    void testModelInvalidFetch();
 };
 
 #endif // ROTESTBASE_H

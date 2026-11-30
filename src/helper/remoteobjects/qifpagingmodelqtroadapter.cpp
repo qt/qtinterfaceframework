@@ -34,6 +34,12 @@ void QIfPagingModelQtRoAdapter::unregisterInstance(const QUuid &identifier)
 
 void QIfPagingModelQtRoAdapter::fetchData(const QUuid &identifier, int start, int count)
 {
+    // The arguments come from the remote peer and are not trusted.
+    if (start < 0 || count < 0) {
+        qWarning("Ignoring fetchData() call with an invalid range: start=%d count=%d", start, count);
+        return;
+    }
+
     m_backend->fetchData(identifier, start, count);
 }
 
