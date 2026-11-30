@@ -8,6 +8,8 @@
 
 #include "QtInterfaceFramework/private/qifqueryparser_p.h"
 
+using namespace Qt::StringLiterals;
+
 // sadly this has to be a define for QVERIFY2() to work
 #define CHECK_ERRORSTRING(_actual_errstr, _expected_errstr) do { \
     if (_expected_errstr.startsWith(QLatin1String("~"))) { \
@@ -34,6 +36,8 @@ private slots:
     void invalidIdentifierList();
 
     void longQuery();
+    void invalidStream_data();
+    void invalidStream();
 };
 
 void TestQueryParser::validQueries_data()
@@ -248,6 +252,63 @@ void TestQueryParser::longQuery()
     QScopedPointer<QIfAbstractQueryTerm> term(parser.parse());
     QVERIFY2(term, qPrintable(parser.lastError()));
     QCOMPARE_LT(timer.elapsed(), 5000);
+}
+
+void TestQueryParser::invalidStream_data()
+{
+    QTest::addColumn<QByteArray>("data");
+    QTest::addColumn<bool>("enumWarning");
+
+    auto stream = [](auto writer) {
+        QByteArray data;
+        QDataStream out(&data, QIODevice::WriteOnly);
+        writer(out);
+        return data;
+    };
+
+    QTest::newRow("empty") << QByteArray() << false;
+    QTest::newRow("unknown type") << stream([](QDataStream &out) {
+        out << QStringLiteral("garbage") << int(0) << qsizetype(0);
+    }) << false;
+    QTest::newRow("truncated filter") << stream([](QDataStream &out) {
+        out << QStringLiteral("filter");
+    }) << false;
+    QTest::newRow("invalid operator") << stream([](QDataStream &out) {
+        out << QStringLiteral("filter") << int(9999) << QVariant(1) << QStringLiteral("x") << false;
+    }) << true;
+    QTest::newRow("invalid conjunction") << stream([](QDataStream &out) {
+        out << QStringLiteral("conjunction") << int(9999) << qsizetype(0);
+    }) << true;
+    QTest::newRow("count without terms") << stream([](QDataStream &out) {
+        out << QStringLiteral("conjunction") << int(0) << qsizetype(5000000);
+    }) << false;
+    QTest::newRow("negative count") << stream([](QDataStream &out) {
+        out << QStringLiteral("conjunction") << int(0) << qsizetype(-1);
+    }) << false;
+    QTest::newRow("truncated scope") << stream([](QDataStream &out) {
+        out << QStringLiteral("scope") << false;
+    }) << false;
+    QTest::newRow("deep nesting") << stream([](QDataStream &out) {
+        for (int i = 0; i < 100000; ++i)
+            out << QStringLiteral("scope") << false;
+        out << QStringLiteral("filter") << int(0) << QVariant(1) << QStringLiteral("x") << false;
+    }) << false;
+}
+
+void TestQueryParser::invalidStream()
+{
+    QFETCH(QByteArray, data);
+    QFETCH(bool, enumWarning);
+
+    if (enumWarning)
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"Received an invalid enum value.*"_s));
+
+    QDataStream in(data);
+    QIfAbstractQueryTerm *term = reinterpret_cast<QIfAbstractQueryTerm *>(quintptr(1));
+    in >> &term;
+
+    QCOMPARE(term, nullptr);
+    QCOMPARE_NE(in.status(), QDataStream::Ok);
 }
 
 //TODO add autotests for the orderTerms
