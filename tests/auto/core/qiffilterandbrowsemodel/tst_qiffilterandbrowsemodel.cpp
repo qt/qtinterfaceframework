@@ -142,8 +142,15 @@ public:
         m_orderTerms = orderTerms;
     }
 
+    // Simulates an untrusted backend sending an out-of-range start index
+    void emitCanGoForwardChanged(const QVector<bool> &indexes, int start)
+    {
+        emit canGoForwardChanged(m_identifier, indexes, start);
+    }
+
     virtual void fetchData(const QUuid &identifier, int start, int count) override
     {
+        m_identifier = identifier;
         emit supportedCapabilitiesChanged(identifier, m_caps);
 
         if (!m_lists.contains(m_contentType))
@@ -339,6 +346,7 @@ private:
     QHash<QString, QList<QIfStandardItem>> m_lists;
     QtInterfaceFrameworkModule::ModelCapabilities m_caps;
     QString m_contentType;
+    QUuid m_identifier;
     QIfAbstractQueryTerm *m_filterTerm = nullptr;
     QList<QIfOrderTerm> m_orderTerms;
 };
@@ -401,6 +409,7 @@ private Q_SLOTS:
     void testDataChangedMode_jump();
     void testNavigation_data();
     void testNavigation();
+    void testCanGoForward_outOfRange();
     void testFilter_data();
     void testFilter();
     void testEditing();
@@ -821,6 +830,34 @@ void tst_QIfFilterAndBrowseModel::testNavigation()
 }
 
 // If more complex queries are added here you also need to make sure the backend can handle it.
+void tst_QIfFilterAndBrowseModel::testCanGoForward_outOfRange()
+{
+    TestServiceObject *service = new TestServiceObject();
+    manager->registerService(service, service->interfaces());
+    service->testBackend()->initializeNavigationData();
+
+    QIfFilterAndBrowseModel model;
+    model.setServiceObject(service);
+    model.setContentType("levelOne");
+    const int rows = model.rowCount();
+    QVERIFY(rows > 1);
+    QVERIFY(!model.canGoForward(0));
+    QVERIFY(model.canGoForward(1));
+
+    const QList<int> invalidStarts = { -1, -17, rows, 100000, std::numeric_limits<int>::max() };
+    for (int start : invalidStarts) {
+        QTest::ignoreMessage(QtWarningMsg, "The range provided by canGoForwardChanged() is out of range.");
+        service->testBackend()->emitCanGoForwardChanged({ true }, start);
+    }
+
+    QVERIFY(!model.canGoForward(0));
+    QVERIFY(model.canGoForward(1));
+
+    // The last valid index still works
+    service->testBackend()->emitCanGoForwardChanged({ false }, rows - 1);
+    QVERIFY(!model.canGoForward(rows - 1));
+}
+
 void tst_QIfFilterAndBrowseModel::testFilter_data()
 {
     QTest::addColumn<QString>("query");
