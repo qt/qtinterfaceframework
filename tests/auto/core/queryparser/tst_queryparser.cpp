@@ -32,6 +32,8 @@ private slots:
     void identifierList();
     void invalidIdentifierList_data();
     void invalidIdentifierList();
+
+    void longQuery();
 };
 
 void TestQueryParser::validQueries_data()
@@ -96,6 +98,10 @@ void TestQueryParser::validQueries_data()
     QTest::newRow(">= int reversed") << "5>=foo" << "foo<=5";
     QTest::newRow("< int reversed") << "5<foo" << "foo>5";
     QTest::newRow("<= int reversed") << "5<=foo" << "foo>=5";
+    QTest::newRow("= int reversed") << "5=foo" << "foo=5";
+    QTest::newRow("== int reversed") << "5==foo" << "foo=5";
+    QTest::newRow("!= int reversed") << "5!=foo" << "foo!=5";
+    QTest::newRow("= float reversed") << "5.1=foo" << "~foo=5." + floatRegExp;
     QTest::newRow("parenthese") << "(foo!=5)" << "";
     QTest::newRow("(query) & query") << "(foo!=5 || bar>3) & testVal!='test'" << "(foo!=5 | bar>3) & testVal!=test";
     QTest::newRow("(query) & (query)") << "(foo!=5 | bar>3) & (testVal!='test')" << "(foo!=5 | bar>3) & (testVal!=test)";
@@ -225,6 +231,23 @@ void TestQueryParser::invalidIdentifierList()
 
     QVERIFY(!parser.parse());
     QVERIFY(!parser.lastError().isEmpty());
+}
+
+void TestQueryParser::longQuery()
+{
+    // The parse time used to grow with the square of the query length
+    QStringList clauses;
+    for (int i = 0; i < 20000; ++i)
+        clauses << QStringLiteral("a=1");
+
+    QIfQueryParser parser;
+    parser.setQuery(clauses.join(QStringLiteral(" & ")));
+
+    QElapsedTimer timer;
+    timer.start();
+    QScopedPointer<QIfAbstractQueryTerm> term(parser.parse());
+    QVERIFY2(term, qPrintable(parser.lastError()));
+    QCOMPARE_LT(timer.elapsed(), 5000);
 }
 
 //TODO add autotests for the orderTerms

@@ -85,6 +85,7 @@ protected:
 
 protected:
     QString m_query;
+    QByteArray m_queryData;
     unsigned int m_offset;
     QString m_error;
     QSet<QString> m_identifierList;

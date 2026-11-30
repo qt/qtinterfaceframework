@@ -135,6 +135,7 @@ protected:
 
 protected:
     QString m_query;
+    QByteArray m_queryData;
     unsigned int m_offset;
     QString m_error;
     QSet<QString> m_identifierList;
@@ -163,13 +164,15 @@ QT_END_NAMESPACE
 
 #include "qifqueryparser_p.h"
 
+#include <cstring>
+
 //This is needed to comparison warning in the generated flex code.
 #define YY_TYPEDEF_YY_SIZE_T
 typedef int yy_size_t;
 
 #include "qifqueryparser_flex_p.h"
 
-QString* currentQuery = nullptr;
+QByteArray *currentQuery = nullptr;
 unsigned int *currentOffset = nullptr;
 
 void readQueryBuffer(char *buffer, unsigned int &numBytesRead,int maxBytesToRead)
@@ -180,15 +183,11 @@ void readQueryBuffer(char *buffer, unsigned int &numBytesRead,int maxBytesToRead
     }
 
     int numBytesToRead = maxBytesToRead;
-    int bytesRemaining = currentQuery->size()-(*currentOffset);
-    int i;
+    int bytesRemaining = int(currentQuery->size()) - int(*currentOffset);
     if ( numBytesToRead > bytesRemaining )
         numBytesToRead = bytesRemaining;
 
-
-    for (i = 0; i < numBytesToRead; i++) {
-        buffer[i] = currentQuery->toLatin1().at(*currentOffset+i);
-    }
+    memcpy(buffer, currentQuery->constData() + *currentOffset, size_t(numBytesToRead));
 
     numBytesRead = numBytesToRead;
     *currentOffset += numBytesToRead;
@@ -231,7 +230,7 @@ QIfQueryParser::~QIfQueryParser()
 
 void QIfQueryParser::initBuffer()
 {
-    currentQuery = &m_query;
+    currentQuery = &m_queryData;
     currentOffset = &m_offset;
 }
 
@@ -342,6 +341,8 @@ QIfAbstractQueryTerm *QIfQueryParser::parse()
 
     tos = 0;
     m_offset = 0;
+    // Convert once, the lexer reads the buffer in small pieces
+    m_queryData = m_query.toLatin1();
     column = 0;
     state_stack[++tos] = INITIAL_STATE;
     m_termStack.clear();
@@ -541,6 +542,9 @@ clause ::= literal number_operator IDENTIFIER ;
                         case QIfFilterTerm::GreaterThan: op = QIfFilterTerm::LowerThan; break;
                         case QIfFilterTerm::LowerEquals: op = QIfFilterTerm::GreaterEquals; break;
                         case QIfFilterTerm::LowerThan: op = QIfFilterTerm::GreaterThan; break;
+                        // Equals and Unequals are symmetric
+                        case QIfFilterTerm::Equals:
+                        case QIfFilterTerm::Unequals: break;
                         default: qFatal("The Grammer was changed but not all logic was ported properly");
                     }
 
