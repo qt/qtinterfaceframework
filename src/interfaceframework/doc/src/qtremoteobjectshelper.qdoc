@@ -6,7 +6,8 @@
     \title Qt Interface Framework Remote Objects Helper Classes
     \ingroup modules
     \ingroup qtif_helper_modules
-    \qtvariable interfaceframework
+    \qtvariable ifremoteobjects_helper
+    \qtcmakepackage IfRemoteObjectsHelper
 
     \brief Qt Interface Framework Remote Objects Helper Classes.
 
