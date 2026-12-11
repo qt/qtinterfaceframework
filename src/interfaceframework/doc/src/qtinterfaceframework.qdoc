@@ -8,6 +8,7 @@
     \title Qt Interface Framework C++ Classes
     \ingroup modules
     \qtvariable interfaceframework
+    \qtcmakepackage InterfaceFramework
 
     \brief C++ classes for the Qt Interface Framework Core API.
 
