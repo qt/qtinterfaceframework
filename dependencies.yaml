@@ -1,13 +1,13 @@
 dependencies:
   ../qtdeclarative:
-    ref: 92b2e1e2ba87cfb8910e18f4f56409a9a22df0be
+    ref: d7e8513b4c303d5e53d727953924fcff69fe52c3
     required: true
   ../qtmqtt:
-    ref: 9231566f1aac40ed9f8123854efefdbf5f099fdc
+    ref: 4e667fcc10fc15fb6118b75718542ae90db64a88
     required: true
   ../qtremoteobjects:
-    ref: b1d08de1d65bbc092b0cacf7210b5bf951f9dd6f
+    ref: 8364aed56c8e7710ac35afbf98e7de174e6a28e2
     required: true
   ../qttools:
-    ref: c77b116d554764e45670b607545468744e442e02
+    ref: 88388bfeafb3a367d9fda57a8156c22bf9391352
     required: false
