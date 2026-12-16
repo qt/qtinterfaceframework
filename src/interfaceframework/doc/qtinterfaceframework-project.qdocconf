@@ -49,17 +49,17 @@ qhp.QtInterfaceFramework.subprojects.topics.type = manual
 
 qhp.QtInterfaceFramework.subprojects.classes.title = C++ Classes
 qhp.QtInterfaceFramework.subprojects.classes.indexTitle = Qt Interface Framework C++ Classes
-qhp.QtInterfaceFramework.subprojects.classes.selectors = class fake:headerfile
+qhp.QtInterfaceFramework.subprojects.classes.selectors = class namespace headerfile
 qhp.QtInterfaceFramework.subprojects.classes.sortPages = true
 
 qhp.QtInterfaceFramework.subprojects.qml.title = QML Types
 qhp.QtInterfaceFramework.subprojects.qml.indexTitle = Qt Interface Framework QML Types
-qhp.QtInterfaceFramework.subprojects.qml.selectors = qmlclass
+qhp.QtInterfaceFramework.subprojects.qml.selectors = qmltype
 qhp.QtInterfaceFramework.subprojects.qml.sortPages = true
 
 qhp.QtInterfaceFramework.subprojects.examples.title = Examples
 qhp.QtInterfaceFramework.subprojects.examples.indexTitle = Qt Interface Framework Examples
-qhp.QtInterfaceFramework.subprojects.examples.selectors = fake:example
+qhp.QtInterfaceFramework.subprojects.examples.selectors = example
 qhp.QtInterfaceFramework.subprojects.examples.sortPages = true
 
 tagfile                 = interfaceframework.tags
